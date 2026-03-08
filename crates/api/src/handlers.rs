@@ -12,6 +12,15 @@ use crate::dto::{SessionStatusResponse, SubmitSourceRequest, SubmitSourceRespons
 
 pub type SharedState = Arc<Mutex<SessionManager>>;
 
+#[utoipa::path(
+    post,
+    path = "/sources",
+    request_body = SubmitSourceRequest,
+    responses(
+        (status = 201, description = "Source submitted, session created", body = SubmitSourceResponse)
+    ),
+    tag = "sources"
+)]
 pub async fn submit_source(
     State(mgr): State<SharedState>,
     Json(req): Json<SubmitSourceRequest>,
@@ -26,6 +35,18 @@ pub async fn submit_source(
     )
 }
 
+#[utoipa::path(
+    post,
+    path = "/sessions/{session_id}/start",
+    params(
+        ("session_id" = String, Path, description = "Session identifier")
+    ),
+    responses(
+        (status = 200, description = "Session started"),
+        (status = 404, description = "Session not found")
+    ),
+    tag = "sessions"
+)]
 pub async fn start_session(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,
@@ -38,6 +59,18 @@ pub async fn start_session(
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/sessions/{session_id}/stop",
+    params(
+        ("session_id" = String, Path, description = "Session identifier")
+    ),
+    responses(
+        (status = 200, description = "Session stopped"),
+        (status = 404, description = "Session not found")
+    ),
+    tag = "sessions"
+)]
 pub async fn stop_session(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,
@@ -50,6 +83,18 @@ pub async fn stop_session(
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/sessions/{session_id}",
+    params(
+        ("session_id" = String, Path, description = "Session identifier")
+    ),
+    responses(
+        (status = 200, description = "Session status", body = SessionStatusResponse),
+        (status = 404, description = "Session not found")
+    ),
+    tag = "sessions"
+)]
 pub async fn get_session_status(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use domain::{SourceMetadata, SourceSpec};
-use media_core::{MediaError, MediaProbe, Result};
+use media_core::{MediaProbe, Result};
 
 /// FFmpeg-based media probe (stub).
 pub struct FfmpegProbe;
