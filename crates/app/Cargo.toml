@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+api = { path = "../api" }
+axum.workspace = true
+clap.workspace = true
+observability = { path = "../observability" }
+orchestration = { path = "../orchestration" }
+serde.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true

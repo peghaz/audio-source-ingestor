@@ -1,0 +1,5 @@
+# Development overrides
+
+port = 3000
+chunk_duration_ms = 2000
+backend = "gstreamer"

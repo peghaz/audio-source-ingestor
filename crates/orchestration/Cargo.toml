@@ -1,0 +1,13 @@
+[package]
+name = "orchestration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+domain = { path = "../domain" }
+chunking = { path = "../chunking" }
+pipeline = { path = "../pipeline" }
+tokio.workspace = true
+tracing.workspace = true

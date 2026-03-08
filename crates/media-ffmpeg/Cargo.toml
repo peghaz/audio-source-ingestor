@@ -1,0 +1,13 @@
+[package]
+name = "media-ffmpeg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+domain = { path = "../domain" }
+media-core = { path = "../media-core" }
+ffmpeg-next.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

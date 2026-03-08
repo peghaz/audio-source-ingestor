@@ -1,0 +1,5 @@
+# Default configuration
+
+port = 8080
+chunk_duration_ms = 5000
+backend = "gstreamer"

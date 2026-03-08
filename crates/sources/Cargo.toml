@@ -1,0 +1,13 @@
+[package]
+name = "sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+domain = { path = "../domain" }
+media-core = { path = "../media-core" }
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

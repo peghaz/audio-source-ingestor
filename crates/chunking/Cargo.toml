@@ -1,0 +1,11 @@
+[package]
+name = "chunking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytes.workspace = true
+domain = { path = "../domain" }
+serde.workspace = true
+thiserror.workspace = true
