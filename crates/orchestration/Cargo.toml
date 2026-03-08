@@ -11,3 +11,6 @@ chunking = { path = "../chunking" }
 pipeline = { path = "../pipeline" }
 tokio.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

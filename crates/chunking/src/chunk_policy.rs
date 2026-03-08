@@ -20,3 +20,30 @@ impl Default for ChunkPolicy {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_values() {
+        let policy = ChunkPolicy::default();
+        assert_eq!(policy.target_duration_ms, 5_000);
+        assert_eq!(policy.max_latency_ms, 10_000);
+        assert!(policy.emit_partial_on_stop);
+    }
+
+    #[test]
+    fn serde_roundtrip() {
+        let policy = ChunkPolicy {
+            target_duration_ms: 3_000,
+            max_latency_ms: 8_000,
+            emit_partial_on_stop: false,
+        };
+        let json = serde_json::to_string(&policy).unwrap();
+        let back: ChunkPolicy = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.target_duration_ms, 3_000);
+        assert_eq!(back.max_latency_ms, 8_000);
+        assert!(!back.emit_partial_on_stop);
+    }
+}

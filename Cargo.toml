@@ -49,3 +49,8 @@ glib = "0.21"
 
 # Optional backend
 ffmpeg-next = "8.0.0"
+
+# Testing
+serde_json = "1.0"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

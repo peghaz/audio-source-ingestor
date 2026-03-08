@@ -74,9 +74,12 @@ dependencies = [
  "anyhow",
  "axum",
  "domain",
+ "http-body-util",
  "orchestration",
  "serde",
+ "serde_json",
  "tokio",
+ "tower",
  "tracing",
 ]
 
@@ -249,6 +252,7 @@ dependencies = [
  "bytes",
  "domain",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -316,6 +320,7 @@ dependencies = [
  "async-trait",
  "bytes",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -904,6 +909,7 @@ dependencies = [
  "async-trait",
  "bytes",
  "domain",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1096,8 +1102,10 @@ name = "pipeline"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "domain",
  "thiserror",
+ "tokio",
  "tracing",
 ]
 
@@ -1302,10 +1310,13 @@ name = "sources"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "domain",
  "media-core",
  "serde",
+ "serde_json",
  "thiserror",
+ "tokio",
  "tracing",
 ]
 

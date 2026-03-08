@@ -61,3 +61,84 @@ impl IngestionSession {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file_spec() -> SourceSpec {
+        SourceSpec::File {
+            source_id: "test".into(),
+            path: "/audio.wav".into(),
+        }
+    }
+
+    #[test]
+    fn new_session_is_created() {
+        let session = IngestionSession::new(file_spec());
+        assert_eq!(session.state(), SessionState::Created);
+    }
+
+    #[test]
+    fn new_session_has_unique_id() {
+        let s1 = IngestionSession::new(file_spec());
+        let s2 = IngestionSession::new(file_spec());
+        assert_ne!(s1.id(), s2.id());
+    }
+
+    #[test]
+    fn id_has_session_prefix() {
+        let session = IngestionSession::new(file_spec());
+        assert!(session.id().as_str().starts_with("session-"));
+    }
+
+    #[test]
+    fn start_transitions_to_running() {
+        let mut session = IngestionSession::new(file_spec());
+        session.start();
+        assert_eq!(session.state(), SessionState::Running);
+    }
+
+    #[test]
+    fn stop_transitions_to_stopped() {
+        let mut session = IngestionSession::new(file_spec());
+        session.start();
+        session.stop();
+        assert_eq!(session.state(), SessionState::Stopped);
+    }
+
+    #[test]
+    fn fail_transitions_to_failed_with_message() {
+        let mut session = IngestionSession::new(file_spec());
+        session.fail("connection timeout".into());
+        assert_eq!(session.state(), SessionState::Failed);
+        let status = session.status();
+        assert_eq!(status.error_message.as_deref(), Some("connection timeout"));
+    }
+
+    #[test]
+    fn status_reflects_current_state() {
+        let mut session = IngestionSession::new(file_spec());
+        let status = session.status();
+        assert_eq!(status.state, SessionState::Created);
+        assert!(status.error_message.is_none());
+        assert_eq!(status.session_id, *session.id());
+
+        session.start();
+        let status = session.status();
+        assert_eq!(status.state, SessionState::Running);
+    }
+
+    #[test]
+    fn status_source_summary_contains_type() {
+        let session = IngestionSession::new(file_spec());
+        let status = session.status();
+        assert!(status.source_summary.contains("File"));
+    }
+
+    #[test]
+    fn spec_returns_original_spec() {
+        let session = IngestionSession::new(file_spec());
+        assert_eq!(session.spec().source_id(), "test");
+    }
+}
