@@ -12,6 +12,7 @@ members = [
     "crates/pipeline",
     "crates/sources",
 ]
+
 resolver = "2"
 
 [workspace.package]
