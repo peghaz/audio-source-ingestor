@@ -35,6 +35,11 @@ A multi-source audio ingestion and processing platform built with **Rust**, **To
     - [Built-in consumers](#built-in-consumers)
     - [Extending with custom consumers](#extending-with-custom-consumers)
     - [Example: integrating a Whisper ASR model](#example-integrating-a-whisper-asr-model)
+  - [Kafka Integration](#kafka-integration)
+    - [How it works](#how-it-works)
+    - [Kafka message format](#kafka-message-format)
+    - [Python consumer example](#python-consumer-example)
+    - [Message retention](#message-retention)
   - [Project Structure](#project-structure)
   - [Development](#development)
     - [Run tests](#run-tests)
@@ -42,6 +47,9 @@ A multi-source audio ingestion and processing platform built with **Rust**, **To
     - [Generate documentation](#generate-documentation)
     - [Environment variables](#environment-variables)
   - [Docker](#docker)
+    - [Docker Compose (recommended)](#docker-compose-recommended)
+    - [Standalone Docker build](#standalone-docker-build)
+    - [Services overview](#services-overview)
   - [License](#license)
 
 ---
@@ -56,18 +64,26 @@ A multi-source audio ingestion and processing platform built with **Rust**, **To
                            │                                    │
                     ┌──────▼───────┐                     ┌──────▼──────┐
                     │   Sources    │                     │  Consumers  │
-                    │ (Adapters)   │                     │ ASR / NLP / │
-                    └──────┬───────┘                     │ Translation │
-                           │                             └─────────────┘
-                    ┌──────▼───────┐
-                    │  Media Core  │
-                    │ (GStreamer / │
-                    │   FFmpeg)    │
-                    └──────────────┘
+                    │ (ffmpeg proc)│                     │ Kafka ASR + │
+                    └──────────────┘                     │ Logging     │
+                                                        └──────┬──────┘
+                                                               │
+                                                        ┌──────▼──────┐
+                                                        │    Kafka    │
+                                                        │ (asr-audio- │
+                                                        │  chunks)    │
+                                                        └──────┬──────┘
+                                                               │
+                                                        ┌──────▼──────┐
+                                                        │  External   │
+                                                        │  ASR (e.g.  │
+                                                        │  Python +   │
+                                                        │  Whisper)   │
+                                                        └─────────────┘
 ```
 
 Audio flows through the system as:
-**Source → EncodedPacket → (decode) → PCMFrameBatch → (chunk) → AudioChunk → Consumers**
+**Source → ffmpeg subprocess → PCMFrameBatch (16 kHz, mono, s16le) → AudioChunk → Kafka → External consumers**
 
 See [docs/Structure.md](docs/Structure.md) and [docs/Details.md](docs/Details.md) for in-depth design documentation.
 
@@ -89,13 +105,20 @@ The repository includes a `rust-toolchain.toml` that pins the stable channel wit
 | Fedora | `sudo dnf install gstreamer1-devel gstreamer1-plugins-base-devel` |
 | Arch | `sudo pacman -S gstreamer gst-plugins-base` |
 
-**FFmpeg development libraries** (optional secondary backend):
+**FFmpeg** (required at runtime — used as a subprocess to read all source types):
 
 | OS | Command |
 |---|---|
-| Debian / Ubuntu | `sudo apt install libavutil-dev libavformat-dev libavcodec-dev libswresample-dev` |
-| Fedora | `sudo dnf install ffmpeg-free-devel` |
+| Debian / Ubuntu | `sudo apt install ffmpeg` |
+| Fedora | `sudo dnf install ffmpeg-free` |
 | Arch | `sudo pacman -S ffmpeg` |
+
+**Docker & Docker Compose** (for deploying with Kafka):
+
+```bash
+# Verify installation
+docker compose version
+```
 
 > **Note:** The workspace `default-members` excludes `media-gstreamer` and `media-ffmpeg` so that `cargo build`, `cargo test`, and `cargo clippy` work without system libraries installed. To build those crates, run the command with `--workspace`.
 
@@ -444,6 +467,8 @@ Each `AudioChunk` produced by the chunking stage contains:
 | Field | Type | Description |
 |---|---|---|
 | `chunk_id` | `String` | Unique identifier (e.g. `"chunk-42"`) |
+| `session_id` | `String` | Session that produced this chunk |
+| `source_uri` | `String` | URI or path of the audio source |
 | `samples` | `Bytes` | Raw PCM sample data |
 | `sample_rate` | `u32` | Sample rate in Hz (default 16 000) |
 | `channels` | `u16` | Channel count (default 1 — mono) |
@@ -452,19 +477,15 @@ Each `AudioChunk` produced by the chunking stage contains:
 | `end_time_ms` | `u64` | End timestamp relative to stream start |
 | `sequence_no` | `u64` | Monotonically increasing counter per session |
 
-The chunk duration is controlled by the `chunk_duration_ms` configuration setting (default 5 000 ms). A partial chunk is flushed at end-of-stream or when the session is stopped.
+The chunk duration is controlled by the `CHUNK_DURATION_MS` environment variable or the `chunk_duration_ms` TOML setting (default 5 000 ms). A partial chunk is flushed at end-of-stream or when the session is stopped.
 
 ### Built-in consumers
 
-The processing pipeline fans out each `AudioChunk` to every registered consumer in parallel. The platform ships with these consumer stubs:
+The processing pipeline fans out each `AudioChunk` to every registered consumer in sequence. The platform ships with these consumers:
 
 | Consumer | Description |
 |---|---|
-| **ASR** (`AsrEngine`) | Automatic speech recognition — converts audio chunks into text transcripts |
-| **Translation** (`TranslationEngine`) | Translates recognized text into target languages |
-| **Summarization** (`SummarizationEngine`) | Produces concise summaries from transcribed/translated text |
-| **Feature Extraction** (`FeatureExtractionEngine`) | Extracts audio features (MFCCs, spectrograms, embeddings) for ML pipelines |
-| **Signal Processing** (`SignalProcessingEngine`) | Applies audio-level transforms (noise reduction, gain, filtering) |
+| **Kafka ASR Producer** (`KafkaAsrProducer`) | Publishes audio chunks to a Kafka topic for external ASR services. Key = `session_id`, value = raw PCM, headers = JSON metadata |
 | **Logging** (`LoggingConsumer`) | Logs chunk metadata via `tracing` — useful for debugging |
 
 ### Extending with custom consumers
@@ -586,12 +607,115 @@ let pipeline = ProcessingPipeline::new(vec![
 
 Because the platform already delivers normalised 16 kHz mono s16le chunks, the consumer only needs to convert the PCM bytes to `f32` and call the model — no resampling or channel mixing required.
 
+## Kafka Integration
+
+When a session starts, each audio chunk is automatically published to a Kafka topic for consumption by external services (e.g. a Python ASR worker running Whisper).
+
+### How it works
+
+1. **Submit a source** via `POST /sources` and **start the session** via `POST /sessions/{id}/start`.
+2. The platform spawns an **ffmpeg subprocess** that reads the source (file, HLS, RTSP, HTTP, device) and outputs raw PCM at 16 kHz, mono, s16le.
+3. PCM data is accumulated into fixed-duration **AudioChunks** (controlled by `CHUNK_DURATION_MS`).
+4. Each chunk is published to the Kafka topic (`KAFKA_ASR_TOPIC`) by the built-in **`KafkaAsrProducer`** consumer.
+5. External consumers read from the topic, decode the raw PCM payload, and process it.
+
+### Kafka message format
+
+Each Kafka message is structured as follows:
+
+| Part | Content |
+|---|---|
+| **Key** | `session_id` (UTF-8) — used for partition routing so all chunks from one session stay in-order |
+| **Value** | Raw PCM bytes (s16le, 16 kHz, mono) |
+| **Headers** | Individual metadata headers + a full JSON `chunk_metadata` blob |
+
+**Headers:**
+
+| Header key | Type | Description |
+|---|---|---|
+| `chunk_metadata` | JSON | Full [`ChunkMetadata`] struct (see below) |
+| `chunk_id` | string | Unique chunk identifier (e.g. `chunk-42`) |
+| `session_id` | string | Session that produced this chunk |
+| `source_uri` | string | URI or path of the audio source |
+| `sample_rate` | string | Sample rate in Hz (e.g. `16000`) |
+| `channels` | string | Channel count (e.g. `1`) |
+| `sample_format` | string | PCM format (e.g. `s16le`) |
+| `start_time_ms` | string | Chunk start timestamp relative to stream start |
+| `end_time_ms` | string | Chunk end timestamp relative to stream start |
+| `duration_ms` | string | Chunk duration in milliseconds |
+| `sequence_no` | string | Monotonically increasing counter within the session |
+| `payload_bytes` | string | Size of the PCM payload in bytes |
+
+**`chunk_metadata` JSON example:**
+
+```json
+{
+  "chunk_id": "chunk-0",
+  "session_id": "session-1",
+  "source_uri": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+  "sample_rate": 16000,
+  "channels": 1,
+  "sample_format": "s16le",
+  "start_time_ms": 0,
+  "end_time_ms": 30000,
+  "duration_ms": 30000,
+  "sequence_no": 0,
+  "payload_bytes": 960000
+}
+```
+
+### Python consumer example
+
+```python
+import json
+import numpy as np
+from kafka import KafkaConsumer
+
+consumer = KafkaConsumer(
+    "asr-audio-chunks",
+    bootstrap_servers="localhost:9092",
+    group_id="asr-worker",
+    auto_offset_reset="earliest",
+)
+
+for msg in consumer:
+    # Decode metadata from headers
+    headers = {h[0]: h[1].decode() for h in msg.headers}
+    metadata = json.loads(headers["chunk_metadata"])
+
+    # Raw PCM payload → numpy array
+    pcm = np.frombuffer(msg.value, dtype=np.int16)
+    pcm_f32 = pcm.astype(np.float32) / 32768.0
+
+    print(f"[{metadata['session_id']}] chunk {metadata['sequence_no']}: "
+          f"{metadata['duration_ms']}ms, {len(pcm_f32)} samples")
+
+    # Feed pcm_f32 to your ASR model (e.g. whisper, vosk, etc.)
+```
+
+### Message retention
+
+Kafka is configured for aggressive cleanup in `docker-compose.yaml`:
+
+| Setting | Value | Effect |
+|---|---|---|
+| `log.cleanup.policy` | `delete` | Messages are deleted (not compacted) |
+| `log.retention.ms` | `600000` | Messages retained for at most 10 minutes |
+| `log.segment.ms` | `30000` | Log segments roll every 30 seconds |
+| `log.retention.check.interval.ms` | `15000` | Cleaner runs every 15 seconds |
+
+This ensures that processed audio data does not accumulate on disk. Adjust `KAFKA_LOG_RETENTION_MS` in `docker-compose.yaml` if you need a longer retention window.
+
 ## Project Structure
 
 ```text
 AudioProcessing/
 ├── Cargo.toml              # Workspace root
 ├── rust-toolchain.toml     # Pins stable Rust with rustfmt + clippy
+├── Dockerfile              # Multi-stage Docker build
+├── .dockerignore
+├── docker-compose.yaml     # Full stack: app + Kafka + Kafka UI
+├── .env.example            # Environment variable template
 ├── config/                 # TOML configuration profiles
 │   ├── default.toml
 │   ├── dev.toml
@@ -601,10 +725,6 @@ AudioProcessing/
 │   ├── test.sh             # Run full test suite
 │   ├── lint.sh             # cargo fmt --check + clippy
 │   └── render-puml.sh      # Render PlantUML diagrams
-├── deploy/
-│   └── docker/
-│       ├── Dockerfile.app
-│       └── Dockerfile.worker
 ├── docs/                   # Architecture & design documentation
 │   ├── Structure.md
 │   ├── Details.md
@@ -616,13 +736,13 @@ AudioProcessing/
     ├── media-core/         # Backend traits: MediaBackend, Decoder, MediaProbe
     ├── media-gstreamer/    # GStreamer backend implementation
     ├── media-ffmpeg/       # FFmpeg backend implementation
-    ├── sources/            # Source adapters, factory, health, reconnection
+    ├── sources/            # FfmpegProcessSource — universal ffmpeg subprocess reader
     ├── chunking/           # PCM frame → AudioChunk assembly, jitter buffer
-    ├── pipeline/           # Fan-out processing: ASR, translation, summarization
+    ├── pipeline/           # Fan-out processing: KafkaAsrProducer, LoggingConsumer
     ├── orchestration/      # Session manager, workers, scheduler, shutdown
     ├── observability/      # Tracing init, structured logging, metrics
     ├── api/                # Axum HTTP handlers, DTOs, OpenAPI/Swagger
-    └── app/                # Binary entry point, CLI, config, DI wiring
+    └── app/                # Binary entry point, CLI, config, DI wiring (.env loading)
 ```
 
 ## Development
@@ -658,24 +778,65 @@ cargo doc --workspace --no-deps --open
 
 ### Environment variables
 
-| Variable | Description |
-|---|---|
-| `RUST_LOG` | Tracing filter directives (e.g. `debug`, `info`, `api=trace`) |
+The application loads a `.env` file from the working directory at startup (via `dotenvy`). Copy `.env.example` to `.env` to get started:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `KAFKA_BROKERS` | `localhost:9092` | Comma-separated list of Kafka broker addresses |
+| `KAFKA_ASR_TOPIC` | `asr-audio-chunks` | Kafka topic where audio chunks are published |
+| `CHUNK_DURATION_MS` | `5000` | Target chunk duration in milliseconds (overrides TOML config) |
+| `RUST_LOG` | — | Tracing filter directives (e.g. `debug`, `info`, `api=trace`) |
 
 ## Docker
 
-Build and run with the provided Dockerfile:
+### Docker Compose (recommended)
+
+The full stack — Kafka (KRaft mode, no Zookeeper), Kafka UI, and the Rust application — is defined in `docker-compose.yaml`:
 
 ```bash
-docker build -f deploy/docker/Dockerfile.app -t audio-platform .
-docker run -p 8080:8080 audio-platform
+# Build and start everything
+docker compose up --build -d
+
+# Follow application logs
+docker compose logs -f app
+
+# Stop everything
+docker compose down
 ```
 
-The image includes GStreamer runtime libraries. Pass CLI flags after the image name:
+Once running:
+
+| Service | URL | Description |
+|---|---|---|
+| **App API** | `http://localhost:8880` | Audio processing HTTP API |
+| **Swagger UI** | `http://localhost:8880/docs` | Interactive API docs |
+| **Kafka UI** | `http://localhost:8881` | Browse topics, messages, and consumer groups |
+| **Kafka (external)** | `localhost:9092` | Kafka broker (for host-side consumers) |
+
+The app container reads its `.env` file and overrides `KAFKA_BROKERS` to point at the internal Kafka listener (`kafka:29092`).
+
+### Standalone Docker build
+
+To build and run just the application image:
 
 ```bash
-docker run -p 3000:3000 audio-platform --port 3000
+docker build -t audio-platform .
+docker run -p 8080:8080 --env-file .env audio-platform
 ```
+
+The multi-stage Dockerfile produces a minimal Debian image with FFmpeg, GStreamer runtime libraries, and the statically-linked Rust binary.
+
+### Services overview
+
+| Service | Image | Purpose |
+|---|---|---|
+| `kafka` | `apache/kafka:3.9.0` | Kafka broker in KRaft mode (no Zookeeper) |
+| `kafka-ui` | `provectuslabs/kafka-ui:latest` | Web UI for inspecting topics and messages |
+| `app` | Built from `Dockerfile` | The Rust audio processing server |
 
 ## License
 
