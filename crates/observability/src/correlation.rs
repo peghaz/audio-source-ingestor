@@ -1,3 +1,5 @@
+//! Correlation IDs for distributed tracing.
+
 /// Correlation ID utilities for request/session tracing (stub).
 ///
 /// Generates and propagates correlation IDs through tracing spans.

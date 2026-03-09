@@ -1,5 +1,6 @@
 [package]
 name = "pipeline"
+description = "Downstream processing pipeline with fan-out to audio consumers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

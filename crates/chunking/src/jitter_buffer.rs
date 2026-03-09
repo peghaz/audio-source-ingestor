@@ -1,3 +1,5 @@
+//! Jitter buffer for reordering out-of-order frames.
+
 use domain::PCMFrameBatch;
 
 /// Reorder and smooth out-of-order or delayed frame batches.
@@ -10,6 +12,7 @@ pub struct JitterBuffer {
 }
 
 impl JitterBuffer {
+    /// Create a new buffer with the given maximum buffer duration.
     pub fn new(max_buffer_ms: u64) -> Self {
         Self {
             buffer: Vec::new(),
@@ -36,6 +39,7 @@ impl JitterBuffer {
             .sum()
     }
 
+    /// Return the maximum buffer duration in milliseconds.
     pub fn max_buffer_ms(&self) -> u64 {
         self.max_buffer_ms
     }

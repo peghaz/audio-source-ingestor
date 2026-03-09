@@ -1,5 +1,6 @@
 [package]
 name = "observability"
+description = "Tracing, logging, metrics, and correlation ID utilities"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,7 +1,12 @@
+//! Assembles PCM frames into fixed-duration audio chunks.
+
 use bytes::BytesMut;
 use domain::{AudioChunk, PCMFrameBatch};
 
-/// Assembles `PCMFrameBatch`es into fixed-duration `AudioChunk`s.
+/// Assembles [`PCMFrameBatch`]es into fixed-duration [`AudioChunk`]s.
+///
+/// Frames are buffered until the accumulated duration reaches
+/// `target_chunk_ms`, at which point a complete chunk is emitted.
 pub struct ChunkAssembler {
     target_chunk_ms: u64,
     sequence_no: u64,
@@ -14,6 +19,7 @@ pub struct ChunkAssembler {
 }
 
 impl ChunkAssembler {
+    /// Create a new assembler targeting the given chunk duration.
     pub fn new(target_chunk_ms: u64) -> Self {
         Self {
             target_chunk_ms,

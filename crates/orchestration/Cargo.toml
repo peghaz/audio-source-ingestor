@@ -1,5 +1,6 @@
 [package]
 name = "orchestration"
+description = "Session lifecycle management, workers, scheduling, and shutdown"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

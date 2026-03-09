@@ -1,5 +1,6 @@
 [package]
 name = "app"
+description = "Audio processing platform CLI and server entry point"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

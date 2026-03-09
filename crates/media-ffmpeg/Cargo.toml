@@ -1,5 +1,6 @@
 [package]
 name = "media-ffmpeg"
+description = "FFmpeg-based media backend implementation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

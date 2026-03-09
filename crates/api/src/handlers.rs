@@ -1,3 +1,5 @@
+//! Axum handler functions for the audio processing API.
+
 use std::sync::Arc;
 
 use axum::Json;
@@ -10,6 +12,7 @@ use orchestration::SessionManager;
 
 use crate::dto::{SessionStatusResponse, SubmitSourceRequest, SubmitSourceResponse};
 
+/// Shared application state passed to every handler via Axum's `State` extractor.
 pub type SharedState = Arc<Mutex<SessionManager>>;
 
 #[utoipa::path(
@@ -21,6 +24,7 @@ pub type SharedState = Arc<Mutex<SessionManager>>;
     ),
     tag = "sources"
 )]
+/// Submit a new audio source and create an ingestion session.
 pub async fn submit_source(
     State(mgr): State<SharedState>,
     Json(req): Json<SubmitSourceRequest>,
@@ -47,6 +51,7 @@ pub async fn submit_source(
     ),
     tag = "sessions"
 )]
+/// Start an existing ingestion session.
 pub async fn start_session(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,
@@ -71,6 +76,7 @@ pub async fn start_session(
     ),
     tag = "sessions"
 )]
+/// Stop a running ingestion session.
 pub async fn stop_session(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,
@@ -95,6 +101,7 @@ pub async fn stop_session(
     ),
     tag = "sessions"
 )]
+/// Query the current status of an ingestion session.
 pub async fn get_session_status(
     State(mgr): State<SharedState>,
     Path(session_id): Path<String>,

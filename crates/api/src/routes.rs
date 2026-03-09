@@ -1,3 +1,5 @@
+//! Router construction and OpenAPI specification.
+
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use utoipa::OpenApi;
@@ -47,6 +49,7 @@ async fn health() -> Json<HealthResponse> {
 )]
 struct ApiDoc;
 
+/// Build the Axum [`Router`] with all routes, shared state, and Swagger UI.
 pub fn build_router(state: SharedState) -> Router {
     Router::new()
         .merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", ApiDoc::openapi()))

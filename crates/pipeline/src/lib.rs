@@ -1,3 +1,15 @@
+//! Downstream processing pipeline for audio chunks.
+//!
+//! After audio is chunked, each [`domain::AudioChunk`] is dispatched through a
+//! [`ProcessingPipeline`] that fans out to all registered
+//! [`AudioChunkConsumer`]s.  Built-in consumer stubs are provided for:
+//!
+//! * Automatic speech recognition ([`asr::AsrEngine`])
+//! * Feature extraction ([`feature_extraction::FeatureExtractionEngine`])
+//! * Signal processing ([`signal_processing::SignalProcessingEngine`])
+//! * Summarization ([`summarization::SummarizationEngine`])
+//! * Translation ([`translation::TranslationEngine`])
+
 pub mod asr;
 pub mod consumer;
 pub mod feature_extraction;
@@ -9,7 +21,7 @@ pub mod translation;
 pub use consumer::{AudioChunkConsumer, PipelineError, Result};
 pub use processing_pipeline::ProcessingPipeline;
 
-/// A logging consumer useful for debugging.
+/// A simple logging consumer useful for debugging and development.
 pub struct LoggingConsumer;
 
 #[async_trait::async_trait]

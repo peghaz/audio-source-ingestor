@@ -1,14 +1,21 @@
+//! FFmpeg-specific error types.
+
+/// Errors specific to the FFmpeg backend.
 #[derive(Debug, thiserror::Error)]
 pub enum FfmpegError {
+    /// FFmpeg library initialization failed.
     #[error("FFmpeg init failed: {0}")]
     Init(String),
 
+    /// A decoding operation failed.
     #[error("decode error: {0}")]
     Decode(String),
 
+    /// A resampling operation failed.
     #[error("resample error: {0}")]
     Resample(String),
 
+    /// A probe / metadata-extraction operation failed.
     #[error("probe error: {0}")]
     Probe(String),
 }

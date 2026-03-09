@@ -1,5 +1,6 @@
 [package]
 name = "media-core"
+description = "Media backend abstraction layer (traits for GStreamer/FFmpeg)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

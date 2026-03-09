@@ -1,3 +1,5 @@
+//! Base source implementation delegating to a [`MediaBackend`].
+
 use async_trait::async_trait;
 
 use domain::{AudioSource, DomainError, EncodedPacket, Result, SourceCapabilities, SourceMetadata};
@@ -6,16 +8,26 @@ use media_core::MediaBackend;
 /// Runtime state of a source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceRuntimeState {
+    /// Source has been constructed but not opened.
     Idle,
+    /// Source is being opened.
     Opening,
+    /// Source is open and ready to read.
     Open,
+    /// Source is actively reading data.
     Reading,
+    /// Source is reconnecting after a transient failure.
     Reconnecting,
+    /// Source has been closed.
     Closed,
+    /// Source encountered an unrecoverable error.
     Failed,
 }
 
-/// Generic audio source that delegates to a `MediaBackend`.
+/// Generic audio source that delegates to a [`MediaBackend`].
+///
+/// Wraps any backend implementation and tracks the source’s runtime
+/// state through the open→read→close lifecycle.
 pub struct BackendAudioSource {
     #[allow(dead_code)]
     backend: Box<dyn MediaBackend>,
@@ -25,6 +37,7 @@ pub struct BackendAudioSource {
 }
 
 impl BackendAudioSource {
+    /// Create a new backend-backed source with given metadata and capabilities.
     pub fn new(
         backend: Box<dyn MediaBackend>,
         metadata: SourceMetadata,
@@ -38,6 +51,7 @@ impl BackendAudioSource {
         }
     }
 
+    /// Return the current runtime state.
     pub fn state(&self) -> SourceRuntimeState {
         self.state
     }

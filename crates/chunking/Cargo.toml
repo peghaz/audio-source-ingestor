@@ -1,5 +1,6 @@
 [package]
 name = "chunking"
+description = "PCM frame-to-chunk assembly, jitter buffering, and backpressure"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

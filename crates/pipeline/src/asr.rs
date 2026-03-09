@@ -1,3 +1,5 @@
+//! Automatic speech recognition consumer.
+
 use async_trait::async_trait;
 use domain::AudioChunk;
 

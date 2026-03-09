@@ -1,3 +1,5 @@
+//! FFmpeg-based audio resampling.
+
 /// FFmpeg-based resampler (stub).
 ///
 /// Wraps `ffmpeg_next::software::resampling` to convert audio between
@@ -8,6 +10,7 @@ pub struct Resampler {
 }
 
 impl Resampler {
+    /// Create a resampler targeting the given sample rate and channel count.
     pub fn new(target_sample_rate: u32, target_channels: u16) -> Self {
         Self {
             target_sample_rate,

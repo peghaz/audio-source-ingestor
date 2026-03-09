@@ -1,3 +1,5 @@
+//! Chunk assembly configuration.
+
 use serde::{Deserialize, Serialize};
 
 /// Configuration policy for chunk assembly.

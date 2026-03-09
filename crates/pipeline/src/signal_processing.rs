@@ -1,3 +1,5 @@
+//! Audio signal processing consumer.
+
 use async_trait::async_trait;
 use domain::AudioChunk;
 

@@ -1,3 +1,5 @@
+//! Dependency injection composition root.
+
 use std::sync::Arc;
 
 use orchestration::SessionManager;

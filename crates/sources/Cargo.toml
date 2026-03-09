@@ -1,5 +1,6 @@
 [package]
 name = "sources"
+description = "Audio source adapters, factory, health, and reconnection logic"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

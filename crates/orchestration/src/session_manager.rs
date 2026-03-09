@@ -1,3 +1,5 @@
+//! Central session registry.
+
 use std::collections::HashMap;
 
 use domain::{SessionId, SessionStatus, SourceSpec};
@@ -10,12 +12,14 @@ pub struct SessionManager {
 }
 
 impl SessionManager {
+    /// Create an empty session manager.
     pub fn new() -> Self {
         Self {
             sessions: HashMap::new(),
         }
     }
 
+    /// Create a new session for the given spec and return its ID.
     pub fn create_session(&mut self, spec: SourceSpec) -> SessionId {
         let session = IngestionSession::new(spec);
         let id = session.id().clone();
@@ -23,6 +27,7 @@ impl SessionManager {
         id
     }
 
+    /// Start the session identified by `session_id`.
     pub fn start(&mut self, session_id: &SessionId) -> anyhow::Result<()> {
         let session = self
             .sessions
@@ -32,6 +37,7 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Stop the session identified by `session_id`.
     pub fn stop(&mut self, session_id: &SessionId) -> anyhow::Result<()> {
         let session = self
             .sessions
@@ -41,10 +47,12 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Return the status of a single session, or `None` if not found.
     pub fn status(&self, session_id: &SessionId) -> Option<SessionStatus> {
         self.sessions.get(session_id).map(|s| s.status())
     }
 
+    /// List the status of every active session.
     pub fn list_sessions(&self) -> Vec<SessionStatus> {
         self.sessions.values().map(|s| s.status()).collect()
     }

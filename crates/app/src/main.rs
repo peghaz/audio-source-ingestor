@@ -1,9 +1,21 @@
+//! Audio processing platform entry point.
+//!
+//! Starts the HTTP server on the configured port and serves the API
+//! defined in the [`api`] crate.
+//!
+//! # Usage
+//!
+//! ```text
+//! audio-platform [--port 8080] [--config config.toml]
+//! ```
+
 mod bootstrap;
 mod settings;
 mod wiring;
 
 use clap::Parser;
 
+/// Command-line interface for the audio-platform server.
 #[derive(Debug, Parser)]
 #[command(name = "audio-platform")]
 struct Cli {

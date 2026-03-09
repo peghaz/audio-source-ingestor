@@ -1,3 +1,5 @@
+//! Graceful shutdown coordination.
+
 use tokio::sync::watch;
 
 /// Coordinates graceful shutdown across all workers and services.
@@ -7,6 +9,7 @@ pub struct ShutdownSignal {
 }
 
 impl ShutdownSignal {
+    /// Create a new shutdown signal (initially not triggered).
     pub fn new() -> Self {
         let (tx, rx) = watch::channel(false);
         Self { tx, rx }

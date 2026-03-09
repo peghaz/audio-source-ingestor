@@ -1,3 +1,5 @@
+//! The ingestion worker — core read→chunk→dispatch loop.
+
 use chunking::ChunkAssembler;
 use domain::AudioSource;
 use pipeline::ProcessingPipeline;
@@ -10,6 +12,7 @@ pub struct IngestionWorker {
 }
 
 impl IngestionWorker {
+    /// Create a worker with the given source, chunker, and pipeline.
     pub fn new(
         source: Box<dyn AudioSource>,
         chunker: ChunkAssembler,
@@ -22,6 +25,7 @@ impl IngestionWorker {
         }
     }
 
+    /// Run the ingestion loop until end-of-stream, then flush and close.
     pub async fn run(mut self) -> anyhow::Result<()> {
         self.source.open().await?;
         tracing::info!("ingestion worker started");
