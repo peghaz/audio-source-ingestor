@@ -15,6 +15,7 @@
 pub mod base;
 pub mod device_source;
 pub mod factory;
+pub mod ffmpeg_process;
 pub mod file_source;
 pub mod health;
 pub mod hls_source;
@@ -24,5 +25,6 @@ pub mod rtsp_source;
 
 pub use base::{BackendAudioSource, SourceRuntimeState};
 pub use factory::{AudioSourceBox, AudioSourceFactory};
+pub use ffmpeg_process::FfmpegProcessSource;
 pub use health::HealthStatus;
 pub use reconnect::Reconnector;

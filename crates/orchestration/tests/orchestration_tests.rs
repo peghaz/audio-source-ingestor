@@ -1,5 +1,6 @@
 use domain::{SessionId, SessionState, SourceSpec};
 use orchestration::{IngestionSession, SessionManager, ShutdownSignal};
+use pipeline::ProcessingPipeline;
 
 // === SessionManager tests ===
 
@@ -27,8 +28,8 @@ fn create_multiple_sessions_gives_unique_ids() {
     assert_ne!(id2, id3);
 }
 
-#[test]
-fn start_existing_session_succeeds() {
+#[tokio::test]
+async fn start_existing_session_succeeds() {
     let mut mgr = SessionManager::new();
     let id = mgr.create_session(file_spec("f1"));
     assert!(mgr.start(&id).is_ok());
@@ -41,8 +42,8 @@ fn start_nonexistent_session_returns_error() {
     assert!(mgr.start(&bogus).is_err());
 }
 
-#[test]
-fn stop_existing_session_succeeds() {
+#[tokio::test]
+async fn stop_existing_session_succeeds() {
     let mut mgr = SessionManager::new();
     let id = mgr.create_session(file_spec("f1"));
     mgr.start(&id).unwrap();
@@ -65,8 +66,8 @@ fn status_existing_session() {
     assert!(status.error_message.is_none());
 }
 
-#[test]
-fn status_after_start() {
+#[tokio::test]
+async fn status_after_start() {
     let mut mgr = SessionManager::new();
     let id = mgr.create_session(file_spec("f1"));
     mgr.start(&id).unwrap();
@@ -74,8 +75,8 @@ fn status_after_start() {
     assert_eq!(status.state, SessionState::Running);
 }
 
-#[test]
-fn status_after_stop() {
+#[tokio::test]
+async fn status_after_stop() {
     let mut mgr = SessionManager::new();
     let id = mgr.create_session(file_spec("f1"));
     mgr.start(&id).unwrap();
@@ -140,17 +141,17 @@ fn id_has_session_prefix() {
     assert!(session.id().as_str().starts_with("session-"));
 }
 
-#[test]
-fn start_transitions_to_running() {
+#[tokio::test]
+async fn start_transitions_to_running() {
     let mut session = IngestionSession::new(session_file_spec());
-    session.start();
+    session.start(ProcessingPipeline::new(vec![]), 5000);
     assert_eq!(session.state(), SessionState::Running);
 }
 
-#[test]
-fn stop_transitions_to_stopped() {
+#[tokio::test]
+async fn stop_transitions_to_stopped() {
     let mut session = IngestionSession::new(session_file_spec());
-    session.start();
+    session.start(ProcessingPipeline::new(vec![]), 5000);
     session.stop();
     assert_eq!(session.state(), SessionState::Stopped);
 }
@@ -164,15 +165,15 @@ fn fail_transitions_to_failed_with_message() {
     assert_eq!(status.error_message.as_deref(), Some("connection timeout"));
 }
 
-#[test]
-fn status_reflects_current_state() {
+#[tokio::test]
+async fn status_reflects_current_state() {
     let mut session = IngestionSession::new(session_file_spec());
     let status = session.status();
     assert_eq!(status.state, SessionState::Created);
     assert!(status.error_message.is_none());
     assert_eq!(status.session_id, *session.id());
 
-    session.start();
+    session.start(ProcessingPipeline::new(vec![]), 5000);
     let status = session.status();
     assert_eq!(status.state, SessionState::Running);
 }

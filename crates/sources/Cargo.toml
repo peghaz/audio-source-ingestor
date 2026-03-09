@@ -7,10 +7,12 @@ license.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+bytes.workspace = true
 domain = { path = "../domain" }
 media-core = { path = "../media-core" }
 serde.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "io-util"] }
 tracing.workspace = true
 
 [dev-dependencies]

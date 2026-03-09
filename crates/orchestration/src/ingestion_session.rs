@@ -1,6 +1,11 @@
 //! Single ingestion session lifecycle.
 
 use domain::{SessionId, SessionState, SessionStatus, SourceSpec};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+use crate::worker::IngestionWorker;
+use pipeline::ProcessingPipeline;
 
 static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -10,6 +15,8 @@ pub struct IngestionSession {
     spec: SourceSpec,
     state: SessionState,
     error_message: Option<String>,
+    shutdown_tx: Option<watch::Sender<bool>>,
+    worker_handle: Option<JoinHandle<()>>,
 }
 
 impl IngestionSession {
@@ -23,6 +30,8 @@ impl IngestionSession {
             spec,
             state: SessionState::Created,
             error_message: None,
+            shutdown_tx: None,
+            worker_handle: None,
         }
     }
 
@@ -41,18 +50,46 @@ impl IngestionSession {
         &self.spec
     }
 
-    /// Transition the session to [`SessionState::Running`].
-    pub fn start(&mut self) {
+    /// Start the session by spawning an ingestion worker with the given pipeline.
+    pub fn start(&mut self, pipeline: ProcessingPipeline, chunk_duration_ms: u64) {
         self.state = SessionState::Starting;
-        // In a real implementation, this would spawn an IngestionWorker on Tokio.
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let session_id = self.id.to_string();
+        let session_id_log = session_id.clone();
+        let spec = self.spec.clone();
+
+        let worker = IngestionWorker::new(
+            spec,
+            session_id,
+            chunk_duration_ms,
+            pipeline,
+            shutdown_rx,
+        );
+
+        let handle = tokio::spawn(async move {
+            match worker.run().await {
+                Ok(()) => {
+                    tracing::info!(session_id = %session_id_log, "worker finished");
+                }
+                Err(e) => {
+                    tracing::error!(session_id = %session_id_log, error = %e, "worker failed");
+                }
+            }
+        });
+
+        self.shutdown_tx = Some(shutdown_tx);
+        self.worker_handle = Some(handle);
         self.state = SessionState::Running;
         tracing::info!(session_id = %self.id, "session started");
     }
 
-    /// Transition the session to [`SessionState::Stopped`].
+    /// Stop the session by signaling the worker to shut down.
     pub fn stop(&mut self) {
         self.state = SessionState::Stopping;
-        // In a real implementation, this would signal the worker to shut down.
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(true);
+        }
         self.state = SessionState::Stopped;
         tracing::info!(session_id = %self.id, "session stopped");
     }

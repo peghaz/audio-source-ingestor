@@ -16,6 +16,6 @@ pub mod worker;
 
 pub use ingestion_session::IngestionSession;
 pub use scheduler::Scheduler;
-pub use session_manager::SessionManager;
+pub use session_manager::{PipelineConfig, SessionManager};
 pub use shutdown::ShutdownSignal;
 pub use worker::IngestionWorker;

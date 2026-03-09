@@ -98,13 +98,17 @@ dependencies = [
  "anyhow",
  "api",
  "axum",
+ "bytes",
  "clap",
+ "domain",
  "observability",
  "orchestration",
+ "pipeline",
  "serde",
  "tokio",
  "toml 1.0.6+spec-1.1.0",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1361,6 +1365,7 @@ dependencies = [
  "chunking",
  "domain",
  "pipeline",
+ "sources",
  "tokio",
  "tracing",
 ]
@@ -1831,6 +1836,7 @@ version = "1.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27ad5e34374e03cfffefc301becb44e9dc3c17584f414349ebe29ed26661822d"
 dependencies = [
+ "bytes",
  "libc",
  "mio",
  "pin-project-lite",
