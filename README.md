@@ -34,6 +34,7 @@ A multi-source audio ingestion and processing platform built with **Rust**, **To
     - [AudioChunk — the unit of output](#audiochunk--the-unit-of-output)
     - [Built-in consumers](#built-in-consumers)
     - [Extending with custom consumers](#extending-with-custom-consumers)
+    - [Example: integrating a Whisper ASR model](#example-integrating-a-whisper-asr-model)
   - [Project Structure](#project-structure)
   - [Development](#development)
     - [Run tests](#run-tests)
@@ -488,6 +489,102 @@ let pipeline = ProcessingPipeline::new(vec![
 ```
 
 Each chunk is dispatched to every consumer in sequence. If a consumer returns an error, the pipeline short-circuits and the session transitions to `FAILED`.
+
+### Example: integrating a Whisper ASR model
+
+Below is a realistic consumer that feeds each `AudioChunk` into an OpenAI Whisper model (via the [whisper-rs](https://github.com/tazz4843/whisper-rs) bindings) and emits transcripts:
+
+```rust
+use async_trait::async_trait;
+use domain::AudioChunk;
+use pipeline::{AudioChunkConsumer, Result, PipelineError};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use std::sync::Arc;
+
+/// A consumer that runs Whisper inference on every incoming audio chunk.
+pub struct WhisperConsumer {
+    ctx: Arc<WhisperContext>,
+}
+
+impl WhisperConsumer {
+    /// Load a Whisper model from disk.
+    ///
+    /// `model_path` should point to a GGML model file, e.g.
+    /// `"models/ggml-base.bin"`.
+    pub fn new(model_path: &str) -> Self {
+        let ctx = WhisperContext::new_with_params(
+            model_path,
+            WhisperContextParameters::default(),
+        )
+        .expect("failed to load whisper model");
+        Self { ctx: Arc::new(ctx) }
+    }
+}
+
+#[async_trait]
+impl AudioChunkConsumer for WhisperConsumer {
+    async fn consume(&self, chunk: AudioChunk) -> Result<()> {
+        let ctx = Arc::clone(&self.ctx);
+        let samples = chunk.samples.clone();
+        let sample_rate = chunk.sample_rate;
+        let chunk_id = chunk.chunk_id.clone();
+
+        // Run inference on a blocking thread so we don't stall the async runtime.
+        let transcript = tokio::task::spawn_blocking(move || -> std::result::Result<String, String> {
+            // Convert raw s16le bytes → f32 samples normalised to [-1, 1].
+            let pcm_i16: Vec<i16> = samples
+                .chunks_exact(2)
+                .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+                .collect();
+            let pcm_f32: Vec<f32> = pcm_i16
+                .iter()
+                .map(|&s| s as f32 / i16::MAX as f32)
+                .collect();
+
+            // If the source is not 16 kHz Whisper will resample internally,
+            // but our default pipeline already normalises to 16 kHz.
+            let _ = sample_rate; // 16_000
+
+            let mut state = ctx.create_state().map_err(|e| e.to_string())?;
+            let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+            params.set_language(Some("en"));
+            params.set_print_progress(false);
+
+            state
+                .full(params, &pcm_f32)
+                .map_err(|e| e.to_string())?;
+
+            let mut text = String::new();
+            let n = state.full_n_segments().map_err(|e| e.to_string())?;
+            for i in 0..n {
+                text.push_str(
+                    &state.full_get_segment_text(i).map_err(|e| e.to_string())?,
+                );
+            }
+            Ok(text)
+        })
+        .await
+        .map_err(|e| PipelineError::Consumer(e.to_string()))?
+        .map_err(PipelineError::Consumer)?;
+
+        tracing::info!(%chunk_id, %transcript, "whisper transcription complete");
+        Ok(())
+    }
+}
+```
+
+**Wire it up** when you build the pipeline:
+
+```rust
+let whisper = WhisperConsumer::new("models/ggml-base.bin");
+
+let pipeline = ProcessingPipeline::new(vec![
+    Box::new(whisper),          // real ASR
+    Box::new(LoggingConsumer),  // also log every chunk
+]);
+```
+
+Because the platform already delivers normalised 16 kHz mono s16le chunks, the consumer only needs to convert the PCM bytes to `f32` and call the model — no resampling or channel mixing required.
 
 ## Project Structure
 
