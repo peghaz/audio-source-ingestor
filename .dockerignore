@@ -1,0 +1,10 @@
+target/
+.git/
+.vscode/
+docs/
+scripts/
+tests/
+deploy/
+*.md
+.env
+.gitignore

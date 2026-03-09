@@ -16,6 +16,15 @@ services:
       # Auto-create the ASR topic on first produce
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
       CLUSTER_ID: "audio-processing-kafka-01"
+      # ── Aggressive log cleanup: delete consumed messages quickly ──
+      # Use delete cleanup policy (not compact)
+      KAFKA_LOG_CLEANUP_POLICY: delete
+      # Retain messages for at most 10 minutes after production
+      KAFKA_LOG_RETENTION_MS: "600000"
+      # Run the log cleaner every 15 seconds
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: "15000"
+      # Segments roll every 30 seconds so old data becomes eligible quickly
+      KAFKA_LOG_SEGMENT_MS: "30000"
     volumes:
       - asr-kafka-data:/tmp/kraft-combined-logs
 
@@ -26,6 +35,18 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      - kafka
+
+  app:
+    build: .
+    ports:
+      - "8880:8080"
+    env_file:
+      - .env
+    environment:
+      # Inside Docker the app talks to Kafka over the internal listener
+      KAFKA_BROKERS: kafka:29092
     depends_on:
       - kafka
 

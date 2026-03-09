@@ -15,6 +15,10 @@ pub fn create_shared_state(chunk_duration_ms: u64) -> api::SharedState {
         std::env::var("KAFKA_BROKERS").unwrap_or_else(|_| "localhost:9092".into());
     let kafka_topic =
         std::env::var("KAFKA_ASR_TOPIC").unwrap_or_else(|_| "asr-audio-chunks".into());
+    let chunk_duration_ms = std::env::var("CHUNK_DURATION_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(chunk_duration_ms);
 
     tracing::info!(
         kafka_brokers = %kafka_brokers,
