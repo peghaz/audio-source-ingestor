@@ -1,0 +1,66 @@
+@startuml
+title Runtime Flow - Session Execution Sequence
+
+actor Client
+participant IngestionController
+participant SessionManager
+participant IngestionSession
+participant AudioSourceFactory
+participant AudioSource
+participant Decoder
+participant NormalizationPipeline
+participant JitterBuffer
+participant ChunkAssembler
+participant ProcessingPipeline
+participant MetricsCollector
+participant EventLogger
+
+Client -> IngestionController: submitSource(spec)
+IngestionController -> SessionManager: createSession(spec)
+SessionManager -> IngestionSession: new(spec)
+SessionManager --> IngestionController: sessionId
+
+Client -> IngestionController: startSession(sessionId)
+IngestionController -> SessionManager: start(sessionId)
+SessionManager -> IngestionSession: start()
+
+IngestionSession -> AudioSourceFactory: create(spec)
+AudioSourceFactory --> IngestionSession: AudioSource
+
+IngestionSession -> AudioSource: open()
+AudioSource --> IngestionSession: opened
+
+loop until stop requested or end-of-stream
+  IngestionSession -> AudioSource: readPacket()
+  AudioSource --> IngestionSession: EncodedPacket
+
+  IngestionSession -> Decoder: decode(packet)
+  Decoder --> IngestionSession: PCMFrameBatch
+
+  IngestionSession -> NormalizationPipeline: normalize(frames)
+  NormalizationPipeline --> IngestionSession: normalizedFrames
+
+  IngestionSession -> JitterBuffer: push(normalizedFrames)
+  JitterBuffer --> IngestionSession: ack
+
+  IngestionSession -> JitterBuffer: popReady()
+  JitterBuffer --> IngestionSession: readyFrames
+
+  IngestionSession -> ChunkAssembler: append(readyFrames)
+  ChunkAssembler --> IngestionSession: ack
+
+  alt chunk ready
+    IngestionSession -> ChunkAssembler: nextChunk()
+    ChunkAssembler --> IngestionSession: AudioChunk
+    IngestionSession -> ProcessingPipeline: process(chunk)
+    ProcessingPipeline --> IngestionSession: ack
+    IngestionSession -> MetricsCollector: increment(chunks_processed)
+  else not enough data yet
+    IngestionSession -> MetricsCollector: recordGauge(buffer_ms, value)
+  end
+end
+
+IngestionSession -> AudioSource: close()
+IngestionSession -> EventLogger: info(session stopped)
+
+@enduml

@@ -1,0 +1,632 @@
+@startuml
+title Extensible Audio Ingestion and Processing Architecture
+
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam roundcorner 12
+
+legend left
+  == Intent ==
+  This diagram models:
+  * source specification and creation
+  * file and stream ingestion through one abstraction
+  * decoding, normalization, buffering, and chunking
+  * processing pipeline consumers
+  * lifecycle and capability differences between sources
+
+  == Design principle ==
+  Downstream systems depend on normalized AudioChunk objects,
+  never directly on file format, protocol, VLC, or FFmpeg details.
+endlegend
+
+package "API / Application Layer" {
+
+  class IngestionController {
+    +submitSource(spec: SourceSpec): SessionId
+    +startSession(sessionId: SessionId): void
+    +stopSession(sessionId: SessionId): void
+    +getSessionStatus(sessionId: SessionId): SessionStatus
+  }
+
+  class SessionManager {
+    +createSession(spec: SourceSpec): IngestionSession
+    +start(sessionId: SessionId): void
+    +stop(sessionId: SessionId): void
+    +find(sessionId: SessionId): IngestionSession
+  }
+
+  class IngestionSession {
+    +id: SessionId
+    +state: SessionState
+    +start(): void
+    +stop(): void
+    +runOnce(): void
+  }
+
+  enum SessionState {
+    CREATED
+    STARTING
+    RUNNING
+    STOPPING
+    STOPPED
+    FAILED
+  }
+
+  class SessionStatus {
+    +sessionId: SessionId
+    +state: SessionState
+    +sourceSummary: String
+    +errorMessage: String
+  }
+
+  class SessionId {
+    +value: String
+  }
+}
+
+package "Source Specification Layer" {
+
+  abstract class SourceSpec {
+    +sourceId: String
+    +displayName: String
+    +type: SourceType
+    +options: Map<String,String>
+    +validate(): void
+  }
+
+  class FileSourceSpec {
+    +path: String
+  }
+
+  class UrlSourceSpec {
+    +url: String
+  }
+
+  class RtspSourceSpec {
+    +url: String
+    +username: String
+    +passwordRef: String
+  }
+
+  class HlsSourceSpec {
+    +manifestUrl: String
+  }
+
+  class DeviceSourceSpec {
+    +deviceId: String
+  }
+
+  enum SourceType {
+    FILE
+    HTTP_URL
+    RTSP
+    HLS
+    DEVICE
+  }
+
+  SourceSpec <|-- FileSourceSpec
+  SourceSpec <|-- UrlSourceSpec
+  SourceSpec <|-- RtspSourceSpec
+  SourceSpec <|-- HlsSourceSpec
+  SourceSpec <|-- DeviceSourceSpec
+}
+
+package "Source Factory Layer" {
+
+  class AudioSourceFactory {
+    +create(spec: SourceSpec): AudioSource
+  }
+
+  interface BackendSelector {
+    +selectBackend(spec: SourceSpec): BackendType
+  }
+
+  enum BackendType {
+    FFMPEG
+    VLC
+    GSTREAMER
+    NATIVE
+  }
+
+  class DefaultBackendSelector {
+    +selectBackend(spec: SourceSpec): BackendType
+  }
+
+  BackendSelector <|.. DefaultBackendSelector
+  AudioSourceFactory --> BackendSelector
+}
+
+package "Source Abstraction Layer" {
+
+  interface AudioSource {
+    +open(): void
+    +readPacket(): EncodedPacket
+    +close(): void
+    +getCapabilities(): SourceCapabilities
+    +getMetadata(): SourceMetadata
+    +healthCheck(): HealthStatus
+  }
+
+  abstract class BaseAudioSource {
+    -state: SourceRuntimeState
+    -metadata: SourceMetadata
+    -capabilities: SourceCapabilities
+    +open(): void
+    +close(): void
+    +getCapabilities(): SourceCapabilities
+    +getMetadata(): SourceMetadata
+    +healthCheck(): HealthStatus
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  class FileAudioSource {
+    -spec: FileSourceSpec
+    -reader: FileReaderPort
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  class HttpAudioSource {
+    -spec: UrlSourceSpec
+    -transport: StreamTransport
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  class RtspAudioSource {
+    -spec: RtspSourceSpec
+    -transport: StreamTransport
+    -reconnector: Reconnector
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  class HlsAudioSource {
+    -spec: HlsSourceSpec
+    -playlistTracker: PlaylistTracker
+    -transport: StreamTransport
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  class DeviceAudioSource {
+    -spec: DeviceSourceSpec
+    -deviceDriver: AudioDevicePort
+    #doOpen(): void
+    #doReadPacket(): EncodedPacket
+    #doClose(): void
+  }
+
+  interface FileReaderPort {
+    +openFile(path: String): void
+    +readBytes(): byte[]
+    +closeFile(): void
+  }
+
+  interface StreamTransport {
+    +connect(uri: String): void
+    +receive(): byte[]
+    +disconnect(): void
+  }
+
+  interface AudioDevicePort {
+    +openDevice(deviceId: String): void
+    +captureFrame(): byte[]
+    +closeDevice(): void
+  }
+
+  class PlaylistTracker {
+    +refreshManifest(): void
+    +nextSegmentUrl(): String
+  }
+
+  class Reconnector {
+    +onFailure(): void
+    +shouldRetry(): bool
+    +nextDelayMs(): long
+    +reset(): void
+  }
+
+  class SourceMetadata {
+    +sourceId: String
+    +containerFormat: String
+    +codec: String
+    +sampleRate: int
+    +channels: int
+    +durationMs: long
+  }
+
+  class SourceCapabilities {
+    +live: bool
+    +finite: bool
+    +seekable: bool
+    +reconnectable: bool
+    +reportsDuration: bool
+    +supportsPause: bool
+  }
+
+  enum SourceRuntimeState {
+    IDLE
+    OPENING
+    OPEN
+    READING
+    RECONNECTING
+    CLOSED
+    FAILED
+  }
+
+  enum HealthStatus {
+    HEALTHY
+    DEGRADED
+    UNHEALTHY
+  }
+
+  AudioSource <|.. BaseAudioSource
+  BaseAudioSource <|-- FileAudioSource
+  BaseAudioSource <|-- HttpAudioSource
+  BaseAudioSource <|-- RtspAudioSource
+  BaseAudioSource <|-- HlsAudioSource
+  BaseAudioSource <|-- DeviceAudioSource
+}
+
+package "Backend Adapters" {
+
+  interface MediaBackend {
+    +open(spec: SourceSpec): void
+    +readEncodedPacket(): EncodedPacket
+    +close(): void
+    +probeMetadata(): SourceMetadata
+  }
+
+  class FFmpegBackendAdapter {
+    +open(spec: SourceSpec): void
+    +readEncodedPacket(): EncodedPacket
+    +close(): void
+    +probeMetadata(): SourceMetadata
+  }
+
+  class VlcBackendAdapter {
+    +open(spec: SourceSpec): void
+    +readEncodedPacket(): EncodedPacket
+    +close(): void
+    +probeMetadata(): SourceMetadata
+  }
+
+  class GStreamerBackendAdapter {
+    +open(spec: SourceSpec): void
+    +readEncodedPacket(): EncodedPacket
+    +close(): void
+    +probeMetadata(): SourceMetadata
+  }
+
+  MediaBackend <|.. FFmpegBackendAdapter
+  MediaBackend <|.. VlcBackendAdapter
+  MediaBackend <|.. GStreamerBackendAdapter
+}
+
+package "Decode / Normalize Layer" {
+
+  class EncodedPacket {
+    +payload: byte[]
+    +ptsMs: long
+    +dtsMs: long
+    +streamIndex: int
+    +endOfStream: bool
+  }
+
+  interface Decoder {
+    +decode(packet: EncodedPacket): PCMFrameBatch
+    +flush(): PCMFrameBatch
+  }
+
+  class FFmpegDecoder {
+    +decode(packet: EncodedPacket): PCMFrameBatch
+    +flush(): PCMFrameBatch
+  }
+
+  class PCMFrameBatch {
+    +samples: byte[]
+    +sampleRate: int
+    +channels: int
+    +sampleFormat: String
+    +frameCount: int
+    +startTimeMs: long
+    +endTimeMs: long
+  }
+
+  interface AudioNormalizer {
+    +normalize(frames: PCMFrameBatch): PCMFrameBatch
+  }
+
+  class Resampler {
+    +targetSampleRate: int
+    +normalize(frames: PCMFrameBatch): PCMFrameBatch
+  }
+
+  class ChannelMixer {
+    +targetChannels: int
+    +normalize(frames: PCMFrameBatch): PCMFrameBatch
+  }
+
+  class SampleFormatConverter {
+    +targetFormat: String
+    +normalize(frames: PCMFrameBatch): PCMFrameBatch
+  }
+
+  class NormalizationPipeline {
+    -steps: List<AudioNormalizer>
+    +normalize(frames: PCMFrameBatch): PCMFrameBatch
+  }
+
+  Decoder <|.. FFmpegDecoder
+  AudioNormalizer <|.. Resampler
+  AudioNormalizer <|.. ChannelMixer
+  AudioNormalizer <|.. SampleFormatConverter
+}
+
+package "Chunking / Buffering Layer" {
+
+  class JitterBuffer {
+    +push(frames: PCMFrameBatch): void
+    +popReady(): PCMFrameBatch
+    +sizeMs(): long
+  }
+
+  class ChunkAssembler {
+    +targetChunkMs: long
+    +append(frames: PCMFrameBatch): void
+    +hasChunkReady(): bool
+    +nextChunk(): AudioChunk
+  }
+
+  class AudioChunk {
+    +chunkId: String
+    +samples: byte[]
+    +sampleRate: int
+    +channels: int
+    +sampleFormat: String
+    +startTimeMs: long
+    +endTimeMs: long
+    +sequenceNo: long
+  }
+
+  class ChunkPolicy {
+    +targetDurationMs: long
+    +maxLatencyMs: long
+    +emitPartialOnStop: bool
+  }
+
+  class BackpressureController {
+    +canAccept(): bool
+    +currentLoad(): double
+    +signalSlowConsumer(): void
+  }
+}
+
+package "Processing Pipeline" {
+
+  interface AudioChunkConsumer {
+    +consume(chunk: AudioChunk): void
+  }
+
+  class ProcessingPipeline {
+    -consumers: List<AudioChunkConsumer>
+    +process(chunk: AudioChunk): void
+  }
+
+  class SignalProcessingEngine {
+    +consume(chunk: AudioChunk): void
+  }
+
+  class ASREngine {
+    +consume(chunk: AudioChunk): void
+  }
+
+  class TranslationEngine {
+    +consume(chunk: AudioChunk): void
+  }
+
+  class SummarizationEngine {
+    +consume(chunk: AudioChunk): void
+  }
+
+  class FeatureExtractionEngine {
+    +consume(chunk: AudioChunk): void
+  }
+
+  AudioChunkConsumer <|.. SignalProcessingEngine
+  AudioChunkConsumer <|.. ASREngine
+  AudioChunkConsumer <|.. TranslationEngine
+  AudioChunkConsumer <|.. SummarizationEngine
+  AudioChunkConsumer <|.. FeatureExtractionEngine
+}
+
+package "Observability / Reliability" {
+
+  class MetricsCollector {
+    +increment(name: String): void
+    +recordLatency(name: String, valueMs: long): void
+    +recordGauge(name: String, value: double): void
+  }
+
+  class EventLogger {
+    +info(message: String): void
+    +warn(message: String): void
+    +error(message: String): void
+  }
+
+  class ErrorPolicy {
+    +shouldRetry(errorCode: String): bool
+    +classify(errorCode: String): ErrorSeverity
+  }
+
+  enum ErrorSeverity {
+    TRANSIENT
+    PERMANENT
+    UNKNOWN
+  }
+}
+
+package "Runtime Orchestration" {
+
+  class IngestionWorker {
+    +run(session: IngestionSession): void
+  }
+}
+
+IngestionController --> SessionManager
+SessionManager --> IngestionSession
+IngestionSession --> AudioSourceFactory
+IngestionSession --> IngestionWorker
+IngestionSession --> ProcessingPipeline
+IngestionSession --> MetricsCollector
+IngestionSession --> EventLogger
+
+AudioSourceFactory --> SourceSpec
+AudioSourceFactory --> AudioSource
+
+DefaultBackendSelector --> BackendType
+
+FileAudioSource --> FileSourceSpec
+HttpAudioSource --> UrlSourceSpec
+RtspAudioSource --> RtspSourceSpec
+HlsAudioSource --> HlsSourceSpec
+DeviceAudioSource --> DeviceSourceSpec
+
+FileAudioSource ..> FileReaderPort
+HttpAudioSource ..> StreamTransport
+RtspAudioSource ..> StreamTransport
+RtspAudioSource --> Reconnector
+HlsAudioSource ..> StreamTransport
+HlsAudioSource --> PlaylistTracker
+DeviceAudioSource ..> AudioDevicePort
+
+FileAudioSource ..> MediaBackend
+HttpAudioSource ..> MediaBackend
+RtspAudioSource ..> MediaBackend
+HlsAudioSource ..> MediaBackend
+DeviceAudioSource ..> MediaBackend
+
+IngestionWorker --> AudioSource
+IngestionWorker --> Decoder
+IngestionWorker --> NormalizationPipeline
+IngestionWorker --> JitterBuffer
+IngestionWorker --> ChunkAssembler
+IngestionWorker --> BackpressureController
+IngestionWorker --> ErrorPolicy
+IngestionWorker --> MetricsCollector
+IngestionWorker --> EventLogger
+
+Decoder --> EncodedPacket
+Decoder --> PCMFrameBatch
+
+NormalizationPipeline --> AudioNormalizer
+Resampler --> PCMFrameBatch
+ChannelMixer --> PCMFrameBatch
+SampleFormatConverter --> PCMFrameBatch
+
+JitterBuffer --> PCMFrameBatch
+ChunkAssembler --> PCMFrameBatch
+ChunkAssembler --> AudioChunk
+ChunkAssembler --> ChunkPolicy
+
+ProcessingPipeline --> AudioChunkConsumer
+ProcessingPipeline --> AudioChunk
+
+SignalProcessingEngine --> AudioChunk
+ASREngine --> AudioChunk
+TranslationEngine --> AudioChunk
+SummarizationEngine --> AudioChunk
+FeatureExtractionEngine --> AudioChunk
+
+ErrorPolicy --> ErrorSeverity
+
+note right of AudioSource
+  Core port of the ingestion subsystem.
+
+  Rule:
+  The rest of the system must not care whether
+  input came from:
+  * a local file
+  * HTTP media URL
+  * RTSP live stream
+  * HLS playlist
+  * capture device
+
+  All source-specific complexity remains behind this interface.
+end note
+
+note right of SourceCapabilities
+  Critical because files and live streams differ.
+
+  Example:
+  File:
+    live = false
+    finite = true
+    seekable = true
+
+  RTSP:
+    live = true
+    finite = false
+    seekable = false
+    reconnectable = true
+end note
+
+note right of AudioSourceFactory
+  Factory decides which AudioSource to build
+  from declarative configuration.
+
+  Good practice:
+  keep source creation out of controller logic.
+end note
+
+note right of MediaBackend
+  Backend adapter isolates concrete libraries.
+
+  Examples:
+  * FFmpeg for demux/decode/probe
+  * VLC for certain stream handling
+  * GStreamer for pipeline-driven backends
+
+  Important:
+  backend choice is infrastructure detail,
+  not a domain abstraction.
+end note
+
+note right of NormalizationPipeline
+  Normalize all decoded data into a stable internal format.
+
+  Recommended internal standard:
+  * PCM 16-bit or float32
+  * fixed sample rate
+  * fixed channel count
+  * timestamped frames
+end note
+
+note right of AudioChunk
+  This is the contract with downstream processing.
+
+  Downstream systems should consume AudioChunk,
+  never container format or transport protocol.
+end note
+
+note right of IngestionWorker
+  Typical loop:
+  1. read encoded packet from source
+  2. decode to PCM frames
+  3. normalize
+  4. buffer if needed
+  5. assemble chunk
+  6. send to processing pipeline
+  7. emit metrics, logs, and errors
+end note
+
+@enduml
