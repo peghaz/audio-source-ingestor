@@ -30,6 +30,10 @@ A multi-source audio ingestion and processing platform built with **Rust**, **To
     - [`device` — Local audio capture device](#device--local-audio-capture-device)
     - [Source capabilities](#source-capabilities)
   - [Session Lifecycle](#session-lifecycle)
+  - [Processing Pipeline \& Output](#processing-pipeline--output)
+    - [AudioChunk — the unit of output](#audiochunk--the-unit-of-output)
+    - [Built-in consumers](#built-in-consumers)
+    - [Extending with custom consumers](#extending-with-custom-consumers)
   - [Project Structure](#project-structure)
   - [Development](#development)
     - [Run tests](#run-tests)
@@ -411,6 +415,79 @@ Created → Starting → Running → Stopping → Stopped
 | `STOPPING` | Gracefully shutting down |
 | `STOPPED` | Ingestion complete |
 | `FAILED` | Unrecoverable error (see `error_message`) |
+
+## Processing Pipeline & Output
+
+When a session is running, audio flows through four stages before reaching downstream consumers:
+
+```text
+Audio Source
+    │
+    ▼
+EncodedPacket          Compressed frames (AAC, Opus, MP3, …)
+    │                  with optional PTS timestamps
+    ▼  ── decode ──
+PCMFrameBatch          Raw PCM samples at a known sample rate,
+    │                  channel count, and format (e.g. s16le, 16 kHz, mono)
+    ▼  ── chunk ───
+AudioChunk             Fixed-duration PCM segment (default 5 s)
+    │                  with a sequence number, time range, and chunk ID
+    ▼  ── fan-out ─
+Consumers              Each registered consumer receives every chunk
+```
+
+### AudioChunk — the unit of output
+
+Each `AudioChunk` produced by the chunking stage contains:
+
+| Field | Type | Description |
+|---|---|---|
+| `chunk_id` | `String` | Unique identifier (e.g. `"chunk-42"`) |
+| `samples` | `Bytes` | Raw PCM sample data |
+| `sample_rate` | `u32` | Sample rate in Hz (default 16 000) |
+| `channels` | `u16` | Channel count (default 1 — mono) |
+| `sample_format` | `String` | Sample format (e.g. `"s16le"`) |
+| `start_time_ms` | `u64` | Start timestamp relative to stream start |
+| `end_time_ms` | `u64` | End timestamp relative to stream start |
+| `sequence_no` | `u64` | Monotonically increasing counter per session |
+
+The chunk duration is controlled by the `chunk_duration_ms` configuration setting (default 5 000 ms). A partial chunk is flushed at end-of-stream or when the session is stopped.
+
+### Built-in consumers
+
+The processing pipeline fans out each `AudioChunk` to every registered consumer in parallel. The platform ships with these consumer stubs:
+
+| Consumer | Description |
+|---|---|
+| **ASR** (`AsrEngine`) | Automatic speech recognition — converts audio chunks into text transcripts |
+| **Translation** (`TranslationEngine`) | Translates recognized text into target languages |
+| **Summarization** (`SummarizationEngine`) | Produces concise summaries from transcribed/translated text |
+| **Feature Extraction** (`FeatureExtractionEngine`) | Extracts audio features (MFCCs, spectrograms, embeddings) for ML pipelines |
+| **Signal Processing** (`SignalProcessingEngine`) | Applies audio-level transforms (noise reduction, gain, filtering) |
+| **Logging** (`LoggingConsumer`) | Logs chunk metadata via `tracing` — useful for debugging |
+
+### Extending with custom consumers
+
+Any type implementing the `AudioChunkConsumer` trait can be plugged into the pipeline:
+
+```rust
+#[async_trait]
+pub trait AudioChunkConsumer: Send + Sync {
+    async fn consume(&self, chunk: AudioChunk) -> Result<()>;
+}
+```
+
+Register consumers when constructing the `ProcessingPipeline`:
+
+```rust
+let pipeline = ProcessingPipeline::new(vec![
+    Box::new(AsrEngine),
+    Box::new(TranslationEngine),
+    Box::new(MyCustomConsumer::new()),
+]);
+```
+
+Each chunk is dispatched to every consumer in sequence. If a consumer returns an error, the pipeline short-circuits and the session transitions to `FAILED`.
 
 ## Project Structure
 
