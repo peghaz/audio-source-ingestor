@@ -280,6 +280,8 @@ fn pcm_frame_batch_construction() {
 fn audio_chunk_construction() {
     let chunk = AudioChunk {
         chunk_id: "chunk-0".into(),
+        session_id: "session-1".into(),
+        source_uri: "/data/audio.wav".into(),
         samples: Bytes::from(vec![0u8; 160_000]),
         sample_rate: 16_000,
         channels: 1,
@@ -289,6 +291,8 @@ fn audio_chunk_construction() {
         sequence_no: 0,
     };
     assert_eq!(chunk.chunk_id, "chunk-0");
+    assert_eq!(chunk.session_id, "session-1");
+    assert_eq!(chunk.source_uri, "/data/audio.wav");
     assert_eq!(chunk.samples.len(), 160_000);
     assert_eq!(chunk.sequence_no, 0);
     assert_eq!(chunk.end_time_ms - chunk.start_time_ms, 5000);
@@ -298,6 +302,8 @@ fn audio_chunk_construction() {
 fn audio_chunk_clone_preserves_data() {
     let chunk = AudioChunk {
         chunk_id: "chunk-1".into(),
+        session_id: "session-2".into(),
+        source_uri: "http://example.com/audio.mp3".into(),
         samples: Bytes::from_static(b"pcm"),
         sample_rate: 44_100,
         channels: 2,
@@ -308,6 +314,8 @@ fn audio_chunk_clone_preserves_data() {
     };
     let cloned = chunk.clone();
     assert_eq!(cloned.chunk_id, "chunk-1");
+    assert_eq!(cloned.session_id, "session-2");
+    assert_eq!(cloned.source_uri, "http://example.com/audio.mp3");
     assert_eq!(cloned.samples, chunk.samples);
     assert_eq!(cloned.sequence_no, 1);
 }

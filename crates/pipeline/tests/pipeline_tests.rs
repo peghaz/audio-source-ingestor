@@ -8,6 +8,8 @@ use pipeline::{AudioChunkConsumer, PipelineError, ProcessingPipeline};
 fn sample_chunk() -> AudioChunk {
     AudioChunk {
         chunk_id: "test-chunk-0".into(),
+        session_id: "session-1".into(),
+        source_uri: "/data/test.wav".into(),
         samples: Bytes::from_static(&[1, 2, 3, 4]),
         sample_rate: 16_000,
         channels: 1,

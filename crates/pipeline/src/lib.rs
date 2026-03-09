@@ -13,12 +13,14 @@
 pub mod asr;
 pub mod consumer;
 pub mod feature_extraction;
+pub mod kafka_asr;
 pub mod processing_pipeline;
 pub mod signal_processing;
 pub mod summarization;
 pub mod translation;
 
 pub use consumer::{AudioChunkConsumer, PipelineError, Result};
+pub use kafka_asr::KafkaAsrProducer;
 pub use processing_pipeline::ProcessingPipeline;
 
 /// A simple logging consumer useful for debugging and development.

@@ -16,6 +16,8 @@ pub struct ChunkAssembler {
     sample_rate: u32,
     channels: u16,
     sample_format: String,
+    session_id: String,
+    source_uri: String,
 }
 
 impl ChunkAssembler {
@@ -30,6 +32,17 @@ impl ChunkAssembler {
             sample_rate: 16_000,
             channels: 1,
             sample_format: "s16le".to_string(),
+            session_id: String::new(),
+            source_uri: String::new(),
+        }
+    }
+
+    /// Create a new assembler with session context attached to every emitted chunk.
+    pub fn with_context(target_chunk_ms: u64, session_id: String, source_uri: String) -> Self {
+        Self {
+            session_id,
+            source_uri,
+            ..Self::new(target_chunk_ms)
         }
     }
 
@@ -54,6 +67,8 @@ impl ChunkAssembler {
 
         let chunk = AudioChunk {
             chunk_id: format!("chunk-{}", self.sequence_no),
+            session_id: self.session_id.clone(),
+            source_uri: self.source_uri.clone(),
             samples: std::mem::take(&mut self.buffer).freeze(),
             sample_rate: self.sample_rate,
             channels: self.channels,
@@ -81,6 +96,8 @@ impl ChunkAssembler {
 
         let chunk = AudioChunk {
             chunk_id: format!("chunk-{}", self.sequence_no),
+            session_id: self.session_id.clone(),
+            source_uri: self.source_uri.clone(),
             samples: std::mem::take(&mut self.buffer).freeze(),
             sample_rate: self.sample_rate,
             channels: self.channels,

@@ -40,6 +40,10 @@ pub struct PCMFrameBatch {
 pub struct AudioChunk {
     /// Unique chunk identifier (e.g. `"chunk-42"`).
     pub chunk_id: String,
+    /// Session that produced this chunk.
+    pub session_id: String,
+    /// URI or path of the audio source.
+    pub source_uri: String,
     /// Raw PCM sample bytes.
     pub samples: Bytes,
     /// Sample rate in Hz.

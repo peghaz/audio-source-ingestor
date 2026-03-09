@@ -75,6 +75,17 @@ pub enum SourceType {
 }
 
 impl SourceSpec {
+    /// Return the URI or path that identifies this source.
+    pub fn source_uri(&self) -> &str {
+        match self {
+            Self::File { path, .. } => path,
+            Self::HttpUrl { url, .. } => url,
+            Self::Rtsp { url, .. } => url,
+            Self::Hls { manifest_url, .. } => manifest_url,
+            Self::Device { device_id, .. } => device_id,
+        }
+    }
+
     /// Derive the [`SourceType`] discriminant from this spec.
     pub fn source_type(&self) -> SourceType {
         match self {

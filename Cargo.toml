@@ -27,6 +27,7 @@ axum = "0.8.8"
 bytes = "1.11.1"
 clap = { version = "4.5.60", features = ["derive"] }
 futures = "0.3.32"
+rdkafka = { version = "0.37", features = ["cmake-build"] }
 serde = { version = "1.0.228", features = ["derive"] }
 thiserror = "2.0.18"
 tokio = { version = "1.49.0", features = [
