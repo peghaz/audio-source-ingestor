@@ -3,14 +3,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use domain::{SessionState, SourceSpec};
-
-/// Request body for `POST /sources`.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct SubmitSourceRequest {
-    /// The source specification describing where to ingest audio from.
-    pub spec: SourceSpec,
-}
+use domain::SessionState;
 
 /// Response body for `POST /sources`.
 #[derive(Debug, Serialize, ToSchema)]

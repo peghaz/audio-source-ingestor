@@ -224,11 +224,9 @@ Content-Type: application/json
 
 ```json
 {
-  "spec": {
-    "type": "file",
-    "source_id": "recording-001",
-    "path": "/data/audio/meeting.wav"
-  }
+  "type": "file",
+  "source_id": "recording-001",
+  "path": "/data/audio/meeting.wav"
 }
 ```
 
@@ -240,7 +238,7 @@ Content-Type: application/json
 }
 ```
 
-See [Source Types](#source-types) for all supported `spec` variants.
+See [Source Types](#source-types) for all supported variants, or open the [Swagger UI](#swagger-ui) at `/docs` for interactive schema exploration.
 
 ---
 
@@ -322,11 +320,9 @@ GET /sessions/{session_id}
 curl -s -X POST http://localhost:8080/sources \
   -H "Content-Type: application/json" \
   -d '{
-    "spec": {
-      "type": "http_url",
-      "source_id": "stream-1",
-      "url": "https://example.com/audio.mp3"
-    }
+    "type": "http_url",
+    "source_id": "stream-1",
+    "url": "https://example.com/audio.mp3"
   }'
 # → {"session_id":"session-1"}
 

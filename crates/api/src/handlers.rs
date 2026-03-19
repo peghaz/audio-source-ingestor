@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 use domain::SessionId;
 use orchestration::SessionManager;
 
-use crate::dto::{SessionStatusResponse, SubmitSourceRequest, SubmitSourceResponse};
+use crate::dto::{SessionStatusResponse, SubmitSourceResponse};
 
 /// Shared application state passed to every handler via Axum's `State` extractor.
 pub type SharedState = Arc<Mutex<SessionManager>>;
@@ -18,7 +18,7 @@ pub type SharedState = Arc<Mutex<SessionManager>>;
 #[utoipa::path(
     post,
     path = "/sources",
-    request_body = SubmitSourceRequest,
+    request_body = domain::SourceSpec,
     responses(
         (status = 201, description = "Source submitted, session created", body = SubmitSourceResponse)
     ),
@@ -27,10 +27,10 @@ pub type SharedState = Arc<Mutex<SessionManager>>;
 /// Submit a new audio source and create an ingestion session.
 pub async fn submit_source(
     State(mgr): State<SharedState>,
-    Json(req): Json<SubmitSourceRequest>,
+    Json(spec): Json<domain::SourceSpec>,
 ) -> (StatusCode, Json<SubmitSourceResponse>) {
     let mut mgr = mgr.lock().await;
-    let id = mgr.create_session(req.spec);
+    let id = mgr.create_session(spec);
     (
         StatusCode::CREATED,
         Json(SubmitSourceResponse {

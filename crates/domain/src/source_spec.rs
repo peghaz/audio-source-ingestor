@@ -5,10 +5,21 @@ use utoipa::ToSchema;
 
 /// Specification describing where to ingest audio from.
 ///
-/// Internally tagged with `"type"` for JSON (de)serialization:
+/// The request body for `POST /sources` is this enum directly.
+/// The `"type"` field selects the variant:
+///
+/// | `type` | Required fields | Description |
+/// |---|---|---|
+/// | `"file"` | `source_id`, `path` | Local audio file |
+/// | `"http_url"` | `source_id`, `url` | Audio resource over HTTP(S) |
+/// | `"rtsp"` | `source_id`, `url` | Live RTSP stream |
+/// | `"hls"` | `source_id`, `manifest_url` | HLS manifest (`.m3u8`) |
+/// | `"device"` | `source_id`, `device_id` | Local capture device |
+///
+/// Example (`file`):
 ///
 /// ```json
-/// { "type": "file", "source_id": "s1", "path": "/data/audio.wav" }
+/// { "type": "file", "source_id": "rec-01", "path": "/data/audio.wav" }
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]

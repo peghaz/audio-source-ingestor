@@ -33,7 +33,6 @@ async fn health() -> Json<HealthResponse> {
     ),
     components(schemas(
         crate::dto::HealthResponse,
-        crate::dto::SubmitSourceRequest,
         crate::dto::SubmitSourceResponse,
         crate::dto::SessionStatusResponse,
         crate::dto::ErrorResponse,

@@ -34,11 +34,9 @@ async fn health_returns_ok() {
 async fn submit_source_returns_created() {
     let app = build_router(test_state());
     let body = serde_json::json!({
-        "spec": {
-            "type": "file",
-            "source_id": "f1",
-            "path": "/test.wav"
-        }
+        "type": "file",
+        "source_id": "f1",
+        "path": "/test.wav"
     });
     let req = Request::builder()
         .method("POST")
@@ -166,11 +164,9 @@ async fn full_lifecycle() {
     // 1. Submit source
     let app = build_router(Arc::clone(&state));
     let body = serde_json::json!({
-        "spec": {
-            "type": "rtsp",
-            "source_id": "cam1",
-            "url": "rtsp://camera.local/live"
-        }
+        "type": "rtsp",
+        "source_id": "cam1",
+        "url": "rtsp://camera.local/live"
     });
     let req = Request::builder()
         .method("POST")
